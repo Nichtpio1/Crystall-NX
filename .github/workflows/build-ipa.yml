@@ -54,7 +54,9 @@ jobs:
             -sdk iphoneos -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/app.xcarchive" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" \
             archive 2>&1 | tee "$RUNNER_TEMP/xcode.log" | tail -200 || {
-              grep -E "error:|\*\* ARCHIVE FAILED" "$RUNNER_TEMP/xcode.log" | sort -u | head -40 | while IFS= read -r line; do echo "::error::${line:0:900}"; done
+              grep -iE "error|fatal|failed|undefined symbol|ld: |not found|No such" "$RUNNER_TEMP/xcode.log" | grep -v "^warning" | sort -u | head -40 | while IFS= read -r line; do echo "::error::${line:0:900}"; done
+              grep -B2 -A2 "\*\* ARCHIVE FAILED" "$RUNNER_TEMP/xcode.log" | head -10 | while IFS= read -r line; do echo "::notice::around: ${line:0:900}"; done
+              grep -E "^The following build commands failed" -A8 "$RUNNER_TEMP/xcode.log" | while IFS= read -r line; do echo "::notice::failed: ${line:0:900}"; done
               exit 1
             }
 
