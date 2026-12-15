@@ -1,0 +1,54 @@
+# Builds the fork's unsigned IPA on GitHub's macOS runners: the emulator only.
+# No game, keys, firmware or other Switch files are ever part of this repository or its builds.
+name: Build IPA
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ipa:
+    runs-on: macos-26
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pick Xcode
+        run: |
+          ls -d /Applications/Xcode*.app
+          XCODE=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Build the emulator library (.NET NativeAOT, ios-arm64)
+        run: bash distribution/ios/build.sh
+
+      - name: Build the app (unsigned)
+        run: |
+          xcodebuild -project src/MeloNX/MeloNX.xcodeproj -scheme MeloNX -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/app.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" \
+            archive | tail -200
+
+      - name: Package the IPA
+        run: |
+          cd "$RUNNER_TEMP"
+          mkdir -p Payload
+          cp -R app.xcarchive/Products/Applications/*.app Payload/
+          zip -qry "$GITHUB_WORKSPACE/fork-unsigned.ipa" Payload
+          ls -l "$GITHUB_WORKSPACE/fork-unsigned.ipa"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fork-unsigned-ipa
+          path: fork-unsigned.ipa
+          retention-days: 14
