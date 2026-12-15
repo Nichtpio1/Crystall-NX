@@ -30,14 +30,31 @@ jobs:
           global-json-file: global.json
 
       - name: Build the emulator library (.NET NativeAOT, ios-arm64)
-        run: bash distribution/ios/build.sh
+        run: |
+          dotnet --info | head -30
+          set +e
+          bash distribution/ios/build.sh 2>&1 | tee "$RUNNER_TEMP/dotnet.log"
+          status=${PIPESTATUS[0]}
+          set -e
+          if [ "$status" != 0 ]; then
+            # The errors as annotations (readable without signing in); at most 40, the first ones first
+            grep -E " error |error [A-Z]+[0-9]+|: error|Unhandled|not found|No such file" "$RUNNER_TEMP/dotnet.log" | sort -u | head -40 | while IFS= read -r line; do
+              echo "::error::${line:0:900}"
+            done
+            tail -15 "$RUNNER_TEMP/dotnet.log" | while IFS= read -r line; do echo "::notice::tail: ${line:0:900}"; done
+            exit "$status"
+          fi
 
       - name: Build the app (unsigned)
         run: |
+          set -o pipefail
           xcodebuild -project src/MeloNX/MeloNX.xcodeproj -scheme MeloNX -configuration Release \
             -sdk iphoneos -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/app.xcarchive" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" \
-            archive | tail -200
+            archive 2>&1 | tee "$RUNNER_TEMP/xcode.log" | tail -200 || {
+              grep -E "error:|\*\* ARCHIVE FAILED" "$RUNNER_TEMP/xcode.log" | sort -u | head -40 | while IFS= read -r line; do echo "::error::${line:0:900}"; done
+              exit 1
+            }
 
       - name: Package the IPA
         run: |
