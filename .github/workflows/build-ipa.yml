@@ -20,10 +20,12 @@ jobs:
 
       - name: Pick Xcode
         run: |
-          ls -d /Applications/Xcode*.app
-          XCODE=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          echo "::notice::Xcodes here: $(ls -d /Applications/Xcode_*.app | xargs -n1 basename | tr '\n' ' ')"
+          # MeloNX 2.7 uses iOS 27 APIs (scene accessories for AirPlay): the newest Xcode, 27 or later
+          XCODE=$(ls -d /Applications/Xcode_*.app | grep -v -i beta | sort -V | tail -1)
+          case "$(basename "$XCODE")" in Xcode_2[0-6]*) XCODE=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1);; esac
           sudo xcode-select -s "$XCODE"
-          xcodebuild -version
+          echo "::notice::selected $XCODE ($(xcodebuild -version | head -1))"
 
       - uses: actions/setup-dotnet@v4
         with:
