@@ -47,12 +47,15 @@ jobs:
             exit "$status"
           fi
 
+      # Xcode 26.6's Swift optimizer crashes on MeloNX 2.7's code (written for Xcode 27): the Swift app is
+      # built unoptimized. The emulator itself is the .NET library above, built fully optimized.
       - name: Build the app (unsigned)
         run: |
           set -o pipefail
           xcodebuild -project src/MeloNX/MeloNX.xcodeproj -scheme MeloNX -configuration Release \
             -sdk iphoneos -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/app.xcarchive" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" \
+            SWIFT_OPTIMIZATION_LEVEL=-Onone \
             archive 2>&1 | tee "$RUNNER_TEMP/xcode.log" | tail -200 || {
               grep -iE "error|fatal|failed|undefined symbol|ld: |not found|No such" "$RUNNER_TEMP/xcode.log" | grep -v "^warning" | sort -u | head -40 | while IFS= read -r line; do echo "::error::${line:0:900}"; done
               grep -B2 -A2 "\*\* ARCHIVE FAILED" "$RUNNER_TEMP/xcode.log" | head -10 | while IFS= read -r line; do echo "::notice::around: ${line:0:900}"; done
