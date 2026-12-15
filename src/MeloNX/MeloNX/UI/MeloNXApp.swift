@@ -176,6 +176,9 @@ class MainViewController: GCEventViewController {
         view.addSubview(host.view)
         host.didMove(toParent: self)
 
+        // Fork: scene accessories (iOS 27 AirPlay) exist only in the iOS 27 SDK (Xcode 27); GitHub's runners have
+        // Xcode 26.6 at most, so they are left out unless the build sets CRYSTALLNX_IOS27_SDK (with Xcode 27)
+        #if CRYSTALLNX_IOS27_SDK
         if #available(iOS 27.0, *) {
             let configuration = UISceneConfiguration()
             configuration.delegateClass = ExternalDisplaySceneDelegate.self
@@ -183,6 +186,7 @@ class MainViewController: GCEventViewController {
                 .externalNonInteractive(sceneConfiguration: configuration)
             )
         }
+        #endif
     }
 }
 

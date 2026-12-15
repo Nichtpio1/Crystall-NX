@@ -19,6 +19,12 @@ struct EmulationView: View {
     private var air = Air.shared
     
     @State var isConnected = false
+
+    // Fork: Swift before Xcode 27 makes the memberwise initializer private because of the private
+    // properties above, so ContentView couldn't create the view when built with Xcode 26
+    init(game: GameInfo) {
+        self.game = game
+    }
     
     @ViewBuilder
     func emulationView(_ airplay: Bool = false) -> some View {
