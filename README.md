@@ -19,7 +19,7 @@ The original MeloNX README follows.
 <body>
   <p align="center">
     <a href="https://melonx.org">
-      <img src="https://starforgejo.dev/projects/MeloNX/raw/branch/master/src/MeloNX/MeloNX/Assets/Assets.xcassets/AppIcon.appiconset/nxgradientpng.png" alt="MeloNX Logo" width="120">
+      <img src="https://melonx.org/logo.png" alt="MeloNX Logo" width="120">
     </a>
   </p>
   <h1 align="center">MeloNX</h1>
