@@ -10,7 +10,7 @@ Changes from MeloNX so far:
 - Firmware install no longer stops with "ResultFsOutOfRange (2002-3005)" when one installed content file can't be read: that file is skipped and listed in `skipped-content.txt` in the app's folder.
 - Its own name and bundle IDs, so it can be installed next to MeloNX; it opens with `crystallnx://` (and `melonx://`) links.
 
-Builds: GitHub Actions makes an unsigned IPA (Actions tab, artifact "fork-unsigned-ipa"), for SideStore or LiveContainer. Untested.
+Builds: GitHub Actions makes an unsigned IPA and CrystallNXEngine.zip (for Crystall's build), published to the release "engine". Untested.
 
 ---
 

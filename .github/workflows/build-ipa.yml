@@ -1,4 +1,8 @@
-# Builds the fork's unsigned IPA on GitHub's macOS runners: the emulator only.
+# Builds Crystall NX on GitHub's macOS runners: the emulator only. Two results from one build:
+# - CrystallNX-unsigned.ipa: the app on its own (SideStore, LiveContainer)
+# - CrystallNXEngine.zip: the same app plus engine.json, for Crystall's build to put inside Crystall (like the
+#   Crystall Games engine)
+# Both go to the release "engine" (downloadable without signing in) and to the run's artifacts.
 # No game, keys, firmware or other Switch files are ever part of this repository or its builds.
 name: Build IPA
 
@@ -10,6 +14,9 @@ on:
 concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true
+
+permissions:
+  contents: write
 
 jobs:
   ipa:
@@ -63,16 +70,40 @@ jobs:
               exit 1
             }
 
-      - name: Package the IPA
+      - name: Package the IPA and the engine
         run: |
+          N=${{ github.run_number }}
+          APP=$(ls -d "$RUNNER_TEMP"/app.xcarchive/Products/Applications/*.app | head -1)
+          [ -x "$APP/MeloNX" ] || { echo "::error::no MeloNX executable in $APP"; ls "$APP"; exit 1; }
           cd "$RUNNER_TEMP"
-          mkdir -p Payload
-          cp -R app.xcarchive/Products/Applications/*.app Payload/
-          zip -qry "$GITHUB_WORKSPACE/fork-unsigned.ipa" Payload
-          ls -l "$GITHUB_WORKSPACE/fork-unsigned.ipa"
+          rm -rf Payload engine-out && mkdir -p Payload engine-out
+          ditto "$APP" Payload/MeloNX.app
+          zip -qry "$GITHUB_WORKSPACE/CrystallNX-unsigned.ipa" Payload
+          # The engine: the built app as it is plus engine.json (Crystall's build turns its executable into a dylib)
+          ditto "$APP" engine-out/MeloNX.app
+          printf '{"build": "%s", "version": "0.1.%s", "commit": "%s"}\n' "$N" "$N" "${{ github.sha }}" > engine-out/engine.json
+          (cd engine-out && ditto -c -k --norsrc --noextattr --noqtn --noacl . "$GITHUB_WORKSPACE/CrystallNXEngine.zip")
+          cd "$GITHUB_WORKSPACE"
+          echo "::notice title=Crystall NX::build $N: IPA $(du -m CrystallNX-unsigned.ipa | cut -f1) MB, engine $(du -m CrystallNXEngine.zip | cut -f1) MB"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: fork-unsigned-ipa
-          path: fork-unsigned.ipa
+          name: crystall-nx-build
+          path: |
+            CrystallNX-unsigned.ipa
+            CrystallNXEngine.zip
           retention-days: 14
+
+      - name: Publish to the release "engine"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          N=${{ github.run_number }}
+          NOTES="Crystall NX build $N, commit ${{ github.sha }}: a fork of MeloNX (MIT, based on Ryujinx). CrystallNXEngine.zip is for Crystall's build, which puts it inside Crystall; CrystallNX-unsigned.ipa is the same app on its own. No games, keys or firmware are included: you need your own, from your own Switch."
+          if gh release view engine >/dev/null 2>&1; then
+            gh release upload engine CrystallNXEngine.zip CrystallNX-unsigned.ipa --clobber
+            gh release edit engine --prerelease --title "Crystall NX (build $N)" --notes "$NOTES"
+          else
+            gh release create engine CrystallNXEngine.zip CrystallNX-unsigned.ipa --prerelease --target "${{ github.sha }}" --title "Crystall NX (build $N)" --notes "$NOTES"
+          fi
+          echo "::notice title=Crystall NX::published build $N to the release engine"
