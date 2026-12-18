@@ -292,6 +292,11 @@ namespace Ryujinx.HLE.FileSystem
                     Ticket ticket = new(new MemoryStream(ticketData));
                     byte[] titleKey = ticket.GetTitleKey(KeySet);
 
+                    // Crystall NX: show how each game's title key was obtained (never the key itself)
+                    Logger.Info?.Print(LogClass.Loader,
+                        $"Ticket {Convert.ToHexString(ticket.RightsId)}: {ticket.TitleKeyType}, crypto gen {ticket.CryptoType}, " +
+                        $"title key {(titleKey != null ? "obtained" : "NOT obtained")}");
+
                     if (titleKey != null)
                     {
                         KeySet.ExternalKeySet.Add(new RightsId(ticket.RightsId), new AccessKey(titleKey));
