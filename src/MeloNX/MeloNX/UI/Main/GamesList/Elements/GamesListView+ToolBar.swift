@@ -71,7 +71,7 @@ extension GamesListView {
             
             
             Button {
-                URL.documentsDirectory.openInFiles()
+                URL.nxDataDirectory.openInFiles()
             } label: {
                 Label("Show MeloNX Folder", systemImage: "folder")
             }

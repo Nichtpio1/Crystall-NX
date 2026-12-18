@@ -19,7 +19,7 @@ struct AccountSelector: View {
     @State var callback: (Bool) -> Void
     @Environment(\.colorScheme) var colorScheme
     @State private var profiles: Profiles? = nil
-    let profilePath = URL.documentsDirectory.appendingPathComponent("system").appendingPathComponent("Profiles.json")
+    let profilePath = URL.nxDataDirectory.appendingPathComponent("system").appendingPathComponent("Profiles.json")
     
     var body: some View {
         Group {

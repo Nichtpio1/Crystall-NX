@@ -52,7 +52,7 @@ extension RyujinxController {
                 }
                 
                 let fileManager = FileManager.default
-                let documentsDirectory = fileManager.urls(for: .documentDirectory, in: .userDomainMask).first!
+                let documentsDirectory = URL.nxDataDirectory
                 let romsDirectory = documentsDirectory.appendingPathComponent("roms")
                 
                 if !fileManager.fileExists(atPath: romsDirectory.path) {

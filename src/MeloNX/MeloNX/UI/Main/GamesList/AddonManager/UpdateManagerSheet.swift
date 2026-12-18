@@ -164,7 +164,7 @@ struct UpdateManagerSheet: View {
     private func loadData() {
         guard let game = game else { return }
         
-        jsonURL = URL.documentsDirectory
+        jsonURL = URL.nxDataDirectory
             .appendingPathComponent("games")
             .appendingPathComponent(game.titleId)
             .appendingPathComponent("updates.json")
@@ -191,12 +191,12 @@ struct UpdateManagerSheet: View {
             
             let validPaths = paths.filter { relativePath in
                 FileManager.default.fileExists(
-                    atPath: URL.documentsDirectory.appendingPathComponent(relativePath).path
+                    atPath: URL.nxDataDirectory.appendingPathComponent(relativePath).path
                 )
             }
             
             updates = validPaths.map { relativePath in
-                let url = URL.documentsDirectory.appendingPathComponent(relativePath)
+                let url = URL.nxDataDirectory.appendingPathComponent(relativePath)
                 return UpdateItem(
                     url: url,
                     filename: url.lastPathComponent,
@@ -246,7 +246,7 @@ struct UpdateManagerSheet: View {
                 
                 do {
                     let fileManager = FileManager.default
-                    let gameUpdatesDirectory = URL.documentsDirectory
+                    let gameUpdatesDirectory = URL.nxDataDirectory
                         .appendingPathComponent("updates")
                         .appendingPathComponent(game.titleId)
                     
@@ -254,7 +254,7 @@ struct UpdateManagerSheet: View {
                     
                     let filename = selectedURL.lastPathComponent
                     let relativePath = "updates/\(game.titleId)/\(filename)"
-                    let destinationURL = URL.documentsDirectory.appendingPathComponent(relativePath)
+                    let destinationURL = URL.nxDataDirectory.appendingPathComponent(relativePath)
                     
                     guard !updates.contains(where: { $0.relativePath == relativePath }) else {
                         print("Update already exists: \(filename)")

@@ -15,8 +15,18 @@ extension URL {
         return documentDirectory
     }
     
+    /// Crystall NX: where everything of the emulator lives. Documents in the app on its own; inside Crystall
+    /// Documents/Switch, so it stays apart from Crystall's own files (Ryujinx.Library reads CRYSTALLNX_DATA).
+    static var nxDataDirectory: URL {
+        let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
+        guard CrystallNXEntry.insideCrystall else { return documents }
+        let folder = documents.appendingPathComponent("Switch", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder
+    }
+
     static var configFolderURL: URL {
-        documentsDirectory.appendingPathComponent("config")
+        nxDataDirectory.appendingPathComponent("config")
     }
     
     static func perGameConfigURL(_ titleId: String) -> URL {
@@ -24,23 +34,23 @@ extension URL {
     }
     
     static var configURL: URL {
-        documentsDirectory.appendingPathComponent("config.json")
+        nxDataDirectory.appendingPathComponent("config.json")
     }
     
     static var romsURL: URL {
-        documentsDirectory.appendingPathComponent("roms")
+        nxDataDirectory.appendingPathComponent("roms")
     }
     
     static var keyboardConfigURL: URL {
-        documentsDirectory.appendingPathComponent("keyboardConfig.json")
+        nxDataDirectory.appendingPathComponent("keyboardConfig.json")
     }
     
     static var keysFolderURL: URL {
-        documentsDirectory.appendingPathComponent("system")
+        nxDataDirectory.appendingPathComponent("system")
     }
     
     static var modsFolderURL: URL {
-        documentsDirectory.appendingPathComponent("mods")
+        nxDataDirectory.appendingPathComponent("mods")
     }
     
     static func modFolderURL(for game: GameInfo) -> URL {
@@ -48,16 +58,16 @@ extension URL {
     }
     
     static var logsFolderURL: URL {
-        documentsDirectory.appendingPathComponent("logs")
+        nxDataDirectory.appendingPathComponent("logs")
     }
     
     static var controllerMappingsURL: URL {
-        documentsDirectory.appendingPathComponent("controllerMappings.json")
+        nxDataDirectory.appendingPathComponent("controllerMappings.json")
     }
     
     static func cacheFolderURL(for game: GameInfo) -> URL {
         let fileManager = FileManager.default
-        let gamesFolder = documentsDirectory.appendingPathComponent("games")
+        let gamesFolder = nxDataDirectory.appendingPathComponent("games")
         
         return gamesFolder.appendingPathComponent(game.titleId).appendingPathComponent("cache")
     }
@@ -546,9 +556,7 @@ public final class RyujinxController: ObservableObject {
     
     func loadGames() {
         let fileManager = FileManager.default
-        guard let documentsDirectory = fileManager.urls(for: .documentDirectory, in: .userDomainMask).first else {
-            return
-        }
+        let documentsDirectory = URL.nxDataDirectory
         
         var romDirectories: [URL] = [documentsDirectory.appendingPathComponent("roms")]
         

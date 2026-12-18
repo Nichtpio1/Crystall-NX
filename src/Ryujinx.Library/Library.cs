@@ -111,7 +111,12 @@ namespace Ryujinx.Library
         [UnmanagedCallersOnly(EntryPoint = "initialize")]
         public static unsafe void Initialize()
         {
-            AppDataManager.Initialize(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments));
+            // Crystall NX: inside Crystall the emulator's files live in Documents/Switch (CRYSTALLNX_DATA, set by
+            // CrystallNXEntry before this runs), apart from Crystall's own files
+            string dataDir = Environment.GetEnvironmentVariable("CRYSTALLNX_DATA");
+            AppDataManager.Initialize(string.IsNullOrEmpty(dataDir)
+                ? Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)
+                : dataDir);
 
             Silk.NET.Core.Loader.SearchPathContainer.Platform = Silk.NET.Core.Loader.UnderlyingPlatform.MacOS;
 

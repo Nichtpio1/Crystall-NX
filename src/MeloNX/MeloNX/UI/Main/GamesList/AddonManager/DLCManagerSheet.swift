@@ -165,7 +165,7 @@ struct DLCManagerSheet: View {
     private func loadData() {
         guard let game = game else { return }
         
-        jsonURL = URL.documentsDirectory
+        jsonURL = URL.nxDataDirectory
             .appendingPathComponent("games")
             .appendingPathComponent(game.titleId)
             .appendingPathComponent("dlc.json")
@@ -186,7 +186,7 @@ struct DLCManagerSheet: View {
             let containers = try JSONDecoder().decode([DownloadableContentContainer].self, from: data)
             
             dlcs = containers.compactMap { container in
-                let url = URL.documentsDirectory.appendingPathComponent(container.containerPath)
+                let url = URL.nxDataDirectory.appendingPathComponent(container.containerPath)
                 guard FileManager.default.fileExists(atPath: url.path) else { return nil }
                 let isEnabled = container.downloadableContentNcaList.first?.enabled ?? false
                 return DLCItem(
@@ -238,7 +238,7 @@ struct DLCManagerSheet: View {
                 
                 do {
                     let fileManager = FileManager.default
-                    let gameDLCDirectory = URL.documentsDirectory
+                    let gameDLCDirectory = URL.nxDataDirectory
                         .appendingPathComponent("dlc")
                         .appendingPathComponent(game.titleId)
                     
@@ -246,7 +246,7 @@ struct DLCManagerSheet: View {
                     
                     let filename = selectedURL.lastPathComponent
                     let relativePath = "dlc/\(game.titleId)/\(filename)"
-                    let destinationURL = URL.documentsDirectory.appendingPathComponent(relativePath)
+                    let destinationURL = URL.nxDataDirectory.appendingPathComponent(relativePath)
                     
                     guard !dlcs.contains(where: { $0.relativePath == relativePath }) else {
                         print("DLC already exists: \(filename)")

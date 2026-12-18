@@ -12,7 +12,7 @@ struct AccountManagerView: View {
     @State private var profiles: Profiles? = nil
     @State var test = false
     @Environment(\.presentationMode) var presentationMode
-    let profilePath = URL.documentsDirectory.appendingPathComponent("system").appendingPathComponent("Profiles.json")
+    let profilePath = URL.nxDataDirectory.appendingPathComponent("system").appendingPathComponent("Profiles.json")
     @State var account: Account? = nil
     
     var body: some View {
