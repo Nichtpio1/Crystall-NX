@@ -268,6 +268,8 @@ namespace Ryujinx.HLE.FileSystem
             }
 
             ExternalKeyReader.ReadKeyFile(KeySet, prodKeyFile, devKeyFile, titleKeyFile, consoleKeyFile, null);
+
+            CrystallKeyCheck.VerifyAndRepair(KeySet, prodKeyFile);
         }
 
         public void ImportTickets(IFileSystem fs)
