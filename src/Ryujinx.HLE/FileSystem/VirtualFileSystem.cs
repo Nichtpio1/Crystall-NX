@@ -301,7 +301,20 @@ namespace Ryujinx.HLE.FileSystem
 
                     if (titleKey != null)
                     {
-                        KeySet.ExternalKeySet.Add(new RightsId(ticket.RightsId), new AccessKey(titleKey));
+                        RightsId rightsId = new(ticket.RightsId);
+                        AccessKey ticketKey = new(titleKey);
+
+                        // Crystall NX: ExternalKeySet.Add keeps an existing key (from title.keys) and drops the
+                        // ticket's key when they differ, and the failure was ignored. The game's own ticket is
+                        // the authority for that game, so it replaces a different key from title.keys.
+                        if (KeySet.ExternalKeySet.Get(rightsId, out AccessKey existingKey).IsSuccess() && existingKey != ticketKey)
+                        {
+                            Logger.Warning?.Print(LogClass.Loader,
+                                $"Ticket {Convert.ToHexString(ticket.RightsId)}: title.keys has a different key, using the ticket's key");
+                            KeySet.ExternalKeySet.Remove(rightsId);
+                        }
+
+                        KeySet.ExternalKeySet.Add(rightsId, ticketKey);
                     }
                 }
             }
