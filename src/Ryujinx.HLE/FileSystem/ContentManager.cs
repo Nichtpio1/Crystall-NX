@@ -907,9 +907,9 @@ namespace Ryujinx.HLE.FileSystem
 
                                     Span<byte> hash = new(new byte[32]);
 
-                                    LibHac.Crypto.Sha256.GenerateSha256Hash(content, hash);
+                                    System.Security.Cryptography.SHA256.HashData(content, hash);
 
-                                    if (LibHac.Common.Utilities.ArraysEqual(hash.ToArray(), meta.ContentEntries[0].Hash))
+                                    if (hash.SequenceEqual(meta.ContentEntries[0].Hash))
                                     {
                                         updateNcas.Remove(metaEntry.TitleId);
                                     }
@@ -1048,9 +1048,9 @@ namespace Ryujinx.HLE.FileSystem
 
                                 Span<byte> hash = new(new byte[32]);
 
-                                LibHac.Crypto.Sha256.GenerateSha256Hash(content, hash);
+                                System.Security.Cryptography.SHA256.HashData(content, hash);
 
-                                if (LibHac.Common.Utilities.ArraysEqual(hash.ToArray(), meta.ContentEntries[0].Hash))
+                                if (hash.SequenceEqual(meta.ContentEntries[0].Hash))
                                 {
                                     updateNcas.Remove(metaEntry.TitleId);
                                 }
