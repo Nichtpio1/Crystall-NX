@@ -1023,6 +1023,15 @@ namespace Ryujinx.Library
             else
                 appleHV = options.UseHypervisor;
 
+            bool shaWorks = CrystallSelfTest.Sha256Works(out string shaDetail);
+            Logger.Info?.Print(LogClass.Application, $"Crystall NX SHA-256 self-test: {shaDetail}");
+            IntegrityCheckLevel fsIntegrityLevel = !options.DisableFsIntegrityChecks ? IntegrityCheckLevel.ErrorOnInvalid : IntegrityCheckLevel.None;
+            if (fsIntegrityLevel != IntegrityCheckLevel.None && !shaWorks)
+            {
+                Logger.Warning?.Print(LogClass.Application, "SHA-256 gives wrong results in this build, so FS integrity checks are turned off (they would reject every game).");
+                fsIntegrityLevel = IntegrityCheckLevel.None;
+            }
+
             var configuration = new HleConfiguration(
                 MemoryConfiguration.MemoryConfiguration4GiB,
                 options.SystemLanguage,
@@ -1032,7 +1041,7 @@ namespace Ryujinx.Library
                 !options.DisablePTC,
                 ITickSource.RealityTickScalar,
                 options.EnableInternetAccess,
-                !options.DisableFsIntegrityChecks ? IntegrityCheckLevel.ErrorOnInvalid : IntegrityCheckLevel.None,
+                fsIntegrityLevel,
                 options.FsGlobalAccessLogMode,
                 options.SystemTimeOffset,
                 options.SystemTimeZone,
