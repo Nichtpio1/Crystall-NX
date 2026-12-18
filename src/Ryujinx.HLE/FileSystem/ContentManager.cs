@@ -107,6 +107,30 @@ namespace Ryujinx.HLE.FileSystem
         /// </summary>
         public static List<string> SkippedContent { get; } = new();
 
+        /// <summary>
+        /// Fork: a firmware zip packed or unpacked on a Mac holds "._name.nca" files (and a "__MACOSX" folder). They
+        /// are 206-byte Finder metadata, not content, but their names end in ".nca", so the install copied each one
+        /// next to the real file and every start logged hundreds of "Skipped unreadable content file" lines.
+        /// </summary>
+        private static bool IsMacMetadata(string path)
+        {
+            string normalized = path.Replace('\\', '/');
+            if (normalized.Contains("__MACOSX/"))
+            {
+                return true;
+            }
+
+            foreach (string part in normalized.Split('/'))
+            {
+                if (part.StartsWith("._"))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         private bool TryOpenNca(FileStream ncaFile, out Nca nca)
         {
             try
@@ -171,8 +195,23 @@ namespace Ryujinx.HLE.FileSystem
                         locationList.AddLast(entry);
                     }
 
-                    foreach (string directoryPath in Directory.EnumerateDirectories(registeredDirectory))
+                    foreach (string directoryPath in Directory.EnumerateDirectories(registeredDirectory).ToArray())
                     {
+                        if (IsMacMetadata(Path.GetFileName(directoryPath)))
+                        {
+                            // Left by an earlier install: remove it, it is never content
+                            try
+                            {
+                                Directory.Delete(directoryPath, true);
+                            }
+                            catch (Exception)
+                            {
+                                // Skipped either way
+                            }
+
+                            continue;
+                        }
+
                         if (Directory.GetFiles(directoryPath).Length > 0)
                         {
                             string ncaName = new DirectoryInfo(directoryPath).Name.Replace(".nca", string.Empty);
@@ -198,7 +237,7 @@ namespace Ryujinx.HLE.FileSystem
 
                     foreach (string filePath in Directory.EnumerateFiles(contentDirectory))
                     {
-                        if (Path.GetExtension(filePath) == ".nca")
+                        if (Path.GetExtension(filePath) == ".nca" && !IsMacMetadata(Path.GetFileName(filePath)))
                         {
                             string ncaName = Path.GetFileNameWithoutExtension(filePath);
 
@@ -613,6 +652,11 @@ namespace Ryujinx.HLE.FileSystem
         {
             foreach (DirectoryEntryEx entry in filesystem.EnumerateEntries("/", "*.nca"))
             {
+                if (IsMacMetadata(entry.FullPath))
+                {
+                    continue;
+                }
+
                 Nca nca = new(_virtualFileSystem.KeySet, OpenPossibleFragmentedFile(filesystem, entry.FullPath, OpenMode.Read).AsStorage());
 
                 SaveNca(nca, entry.Name[..entry.Name.IndexOf('.')], temporaryDirectory);
@@ -637,7 +681,7 @@ namespace Ryujinx.HLE.FileSystem
         {
             foreach (ZipArchiveEntry entry in archive.Entries)
             {
-                if (entry.FullName.EndsWith(".nca") || entry.FullName.EndsWith(".nca/00"))
+                if ((entry.FullName.EndsWith(".nca") || entry.FullName.EndsWith(".nca/00")) && !IsMacMetadata(entry.FullName))
                 {
                     // Clean up the name and get the NcaId
 
@@ -747,7 +791,7 @@ namespace Ryujinx.HLE.FileSystem
 
                 foreach (ZipArchiveEntry entry in archive.Entries)
                 {
-                    if (entry.FullName.EndsWith(".nca") || entry.FullName.EndsWith(".nca/00"))
+                    if ((entry.FullName.EndsWith(".nca") || entry.FullName.EndsWith(".nca/00")) && !IsMacMetadata(entry.FullName))
                     {
                         using Stream ncaStream = GetZipStream(entry);
                         IStorage storage = ncaStream.AsStorage();
@@ -905,6 +949,11 @@ namespace Ryujinx.HLE.FileSystem
 
                 foreach (DirectoryEntryEx entry in filesystem.EnumerateEntries("/", "*.nca"))
                 {
+                    if (IsMacMetadata(entry.FullPath))
+                    {
+                        continue;
+                    }
+
                     IStorage ncaStorage = OpenPossibleFragmentedFile(filesystem, entry.FullPath, OpenMode.Read).AsStorage();
 
                     Nca nca = new(_virtualFileSystem.KeySet, ncaStorage);
