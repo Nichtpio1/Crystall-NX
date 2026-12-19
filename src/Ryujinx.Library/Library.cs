@@ -241,6 +241,26 @@ namespace Ryujinx.Library
             try 
             {
                 _contentManager.InstallFirmware(firmwarePath);
+
+                // Crystall NX: the version check swallows its errors, so a firmware that installed but cannot be
+                // read simply looked missing. Check it here and say why.
+                string registered = System.IO.Path.Combine(AppDataManager.BaseDirPath, VirtualFileSystem.SystemNandPath, "Contents", "registered");
+                int count = System.IO.Directory.Exists(registered) ? System.IO.Directory.GetFileSystemEntries(registered).Length : 0;
+                if (count == 0)
+                {
+                    return Marshal.StringToHGlobalAnsi("No firmware files (.nca) were found in \"" + System.IO.Path.GetFileName(firmwarePath) + "\". Pick the folder or .zip that holds them.");
+                }
+                try
+                {
+                    if (_contentManager.GetCurrentFirmwareVersion() == null)
+                    {
+                        return Marshal.StringToHGlobalAnsi(count + " files were installed, but none of them holds the firmware version (SystemVersion, 0100000000000809). Is the whole firmware there?");
+                    }
+                }
+                catch (Exception readError)
+                {
+                    return Marshal.StringToHGlobalAnsi(count + " files were installed, but the firmware version could not be read: " + readError.GetType().Name + ": " + readError.Message);
+                }
             } 
             catch (Exception exception)
             {

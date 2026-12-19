@@ -66,6 +66,10 @@ extension RyujinxController {
             return
         }
         
+        guard firmwareInstalled else {
+            failFirmwareImport(with: "The firmware was installed, but its version can't be read. Import your prod.keys again, then the firmware.")
+            return
+        }
         firmwareInstallState = .installed(version: firmwareVersion)
     }
     
