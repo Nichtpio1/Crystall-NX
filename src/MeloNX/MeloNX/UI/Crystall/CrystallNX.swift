@@ -38,6 +38,9 @@ import UniformTypeIdentifiers
     @MainActor private static func startUp() {
         insideCrystall = true
         setenv("CRYSTALLNX_DATA", URL.nxDataDirectory.path, 1)
+        // Crystall NX's frameworks are in Crystall.app/NXFrameworks, not in Crystall's own Frameworks folder where
+        // iOS looks for a library asked for by name (BreakpointJIT for JIT memory, MoltenVK for graphics)
+        setenv("CRYSTALLNX_FRAMEWORKS", Bundle.main.bundleURL.appendingPathComponent("NXFrameworks").path, 1)
         installCrashRecorder()
         crystallStep("5a starting SDL")
         SDL_SetMainReady()

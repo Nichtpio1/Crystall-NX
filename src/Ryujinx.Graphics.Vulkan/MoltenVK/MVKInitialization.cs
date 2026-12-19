@@ -44,7 +44,8 @@ namespace Ryujinx.Graphics.Vulkan.MoltenVK
             if (path.EndsWith(VulkanLib))
             {
                 path = path[..^VulkanLib.Length] + "libMoltenVK.dylib";
-                return [path];
+                // Crystall NX: inside Crystall the library is in Crystall.app/NXFrameworks
+                return [.. Ryujinx.Common.CrystallLibraries.Candidates("libMoltenVK.dylib"), path];
             }
 
             return [];

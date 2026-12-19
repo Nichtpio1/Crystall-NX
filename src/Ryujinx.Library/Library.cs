@@ -113,6 +113,9 @@ namespace Ryujinx.Library
         {
             // Crystall NX: inside Crystall the emulator's files live in Documents/Switch (CRYSTALLNX_DATA, set by
             // CrystallNXEntry before this runs), apart from Crystall's own files
+            Ryujinx.Common.CrystallLibraries.Register(typeof(Ryujinx.Memory.DualMappedJitAllocator).Assembly);
+            Ryujinx.Common.CrystallLibraries.Register(typeof(Ryujinx.Graphics.Vulkan.VulkanRenderer).Assembly);
+
             string dataDir = Environment.GetEnvironmentVariable("CRYSTALLNX_DATA");
             AppDataManager.Initialize(string.IsNullOrEmpty(dataDir)
                 ? Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)
