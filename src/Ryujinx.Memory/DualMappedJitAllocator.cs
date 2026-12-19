@@ -72,6 +72,36 @@ namespace Ryujinx.Memory
             }
         }
 
+        // StikDebug's prepare_memory_region only reaches addresses below this (9 hex digits)
+        private const ulong DebuggerAddressLimit = 0x10_0000_0000UL;
+
+        private static nint MapBelowDebuggerLimit(ulong size)
+        {
+            // A hint makes mmap search upward from it; whatever lands too high is given back and the next
+            // hint tried. With no room below the limit it maps anywhere, as before.
+            for (ulong hint = 0x1_0000_0000UL; hint + size <= DebuggerAddressLimit; hint += 0x4000_0000UL)
+            {
+                nint p = Mmap((nint)hint, size, MmapProts.PROT_READ | MmapProts.PROT_EXEC, MmapFlags.MAP_ANONYMOUS | MmapFlags.MAP_PRIVATE, -1, 0);
+                if (p == MAP_FAILED)
+                {
+                    continue;
+                }
+                if ((ulong)p >= hint && (ulong)p + size <= DebuggerAddressLimit)
+                {
+                    return p;
+                }
+                munmap(p, size);
+                if ((ulong)p < hint)
+                {
+                    // It searched from the bottom and found nothing low enough: no point in higher hints
+                    break;
+                }
+            }
+
+            Logger.Warning?.Print(LogClass.Cpu, $"Crystall NX: no room below 64 GB for {size / (1024 * 1024)} MB of JIT memory");
+            return Mmap(0, size, MmapProts.PROT_READ | MmapProts.PROT_EXEC, MmapFlags.MAP_ANONYMOUS | MmapFlags.MAP_PRIVATE, -1, 0);
+        }
+
         private void AllocateDualMapping(nint? mapping = null)
         {
             nint? _mmapPtr = null;
@@ -89,8 +119,11 @@ namespace Ryujinx.Memory
                 else if (Environment.GetEnvironmentVariable("CRYSTALLNX_DATA") != null)
                 {
                     // Inside Crystall: map the region here and have the debugger only prepare it, as Crystall
-                    // does for Java's code. A region the debugger allocates itself can't run code there (SIGBUS).
-                    nint own = Mmap(0, Size, MmapProts.PROT_READ | MmapProts.PROT_EXEC, MmapFlags.MAP_ANONYMOUS | MmapFlags.MAP_PRIVATE, -1, 0);
+                    // does for Java's code. It has to lie below 64 GB: StikDebug's prepare_memory_region writes
+                    // each page's address with 9 hex digits, so above that it prepares the wrong pages and the
+                    // game crashes (SIGBUS) at its first code. Crystall's address space is larger than the
+                    // standalone app's, where a plain mmap lands low by itself.
+                    nint own = MapBelowDebuggerLimit(Size);
                     if (own != MAP_FAILED)
                     {
                         unsafe
