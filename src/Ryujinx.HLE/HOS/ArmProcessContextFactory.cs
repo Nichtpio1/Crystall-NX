@@ -97,8 +97,30 @@ namespace Ryujinx.HLE.HOS
                     case MemoryManagerMode.HostMappedUnsafe:
                         if (addressSpace == null)
                         {
-                            MemoryManagerHostTracked memoryManagerHostTracked = new(context.Memory, addressSpaceSize, mode == MemoryManagerMode.HostMappedUnsafe, invalidAccessHandler);
-                            processContext = new ArmProcessContext<MemoryManagerHostTracked>(pid, cpuEngine, _gpu, memoryManagerHostTracked, addressSpaceSize, for64Bit);
+                            // Its page table needs (address space / 4 KB) * 8 bytes of host address space in one
+                            // piece: 1 GB for 39 bits. Without Extended Virtual Addressing (Crystall NX inside
+                            // Crystall) there may be no room for that: use a smaller guest address space, down to
+                            // 36 bits (128 MB), as AddressSpace.TryCreate does. The kernel fits the regions into it.
+                            ulong trackedSize = addressSpaceSize;
+                            MemoryManagerHostTracked memoryManagerHostTracked;
+
+                            while (true)
+                            {
+                                try
+                                {
+                                    memoryManagerHostTracked = new(context.Memory, trackedSize, mode == MemoryManagerMode.HostMappedUnsafe, invalidAccessHandler);
+                                    break;
+                                }
+                                catch (SystemException) when (trackedSize > (1UL << 36))
+                                {
+                                    trackedSize >>= 1;
+                                    GC.Collect();
+                                    GC.WaitForPendingFinalizers();
+                                    Logger.Warning?.Print(LogClass.Emulation, $"No room for the page table, using a smaller address space (0x{trackedSize:X})");
+                                }
+                            }
+
+                            processContext = new ArmProcessContext<MemoryManagerHostTracked>(pid, cpuEngine, _gpu, memoryManagerHostTracked, trackedSize, for64Bit);
                         }
                         else
                         {
