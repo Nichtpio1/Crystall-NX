@@ -279,7 +279,9 @@ private struct CrystallNXRoot: View {
             CrystallSwitchScreen(game: .forCrystall(gameID), close: close)
                 .alert(isPresented: .constant(ryujinxController.isRunning.hasCrashed())) {
                     Alert(title: Text("The game stopped"),
-                          message: Text("Crystall NX stopped with \(result)."),
+                          message: Text(result == "Code: -2"
+                            ? "Crystall ran out of memory address space while loading the game. In Crystall, open Settings > More RAM and run it again: it now also turns on Extended Virtual Addressing. Then refresh Crystall in SideStore and play again."
+                            : "Crystall NX stopped with \(result)."),
                           dismissButton: .cancel(Text("OK")) { ryujinxController.isRunning = .stopped })
                 }
         case .started(game: let game, state: let state):

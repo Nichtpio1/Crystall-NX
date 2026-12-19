@@ -101,10 +101,32 @@ namespace Ryujinx.Library
             catch (Exception e)
             {
                 Console.WriteLine(e.ToString());
-                return -1;
+                ReleaseAfterFailedStart();
+                // -2: the address space ran out (mmap: "Cannot allocate memory"), Crystall says what to do
+                return e is SystemException && e.Message.Contains("allocate memory") ? -2 : -1;
             }
 
             return 0;
+        }
+
+        // Crystall NX: a start that failed halfway keeps the guest RAM (gigabytes of address space) it had
+        // reserved, so the next Play failed at once. Give it back.
+        private static void ReleaseAfterFailedStart()
+        {
+            try
+            {
+                _emulationContext?.Dispose();
+            }
+            catch (Exception e)
+            {
+                Console.WriteLine($"Releasing the failed start: {e.Message}");
+            }
+
+            _emulationContext = null;
+
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
         }
 
 
