@@ -686,7 +686,11 @@ public final class RyujinxController: ObservableObject {
     
     static func attemptToMapDualMapping() -> Bool {
         if hasScript { return true }
-        
+
+        // Only once JIT is on: mapped before (Crystall opens the Switch screen before StikDebug attaches),
+        // iOS keeps the JIT area non-executable for good and the game crashes (SIGBUS) at its first code
+        guard checkDebugged() else { return false }
+
         hasScript = Ryujinx.initDualMapping()
         
         return hasScript
