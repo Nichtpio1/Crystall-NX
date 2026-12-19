@@ -38,12 +38,15 @@ import UniformTypeIdentifiers
     @MainActor private static func startUp() {
         insideCrystall = true
         setenv("CRYSTALLNX_DATA", URL.nxDataDirectory.path, 1)
+        crystallStep("5a starting SDL")
         SDL_SetMainReady()
         SDL_SetiOSEventPump(true)
         SDL_Init(SDL_INIT_EVENTS)
         JIT26BreakpointHandler()
         initEnvironmentVariables()
+        crystallStep("5b starting the emulator core")
         Ryujinx.initialize()
+        crystallStep("5c core started")
         UIDevice.current.beginGeneratingDeviceOrientationNotifications()
         configureAudioSession()
 
@@ -74,6 +77,19 @@ import UniformTypeIdentifiers
             controller.isPaused = true
         }
     }
+}
+
+/// Writes how far Crystall NX got to Documents/Switch/.crystallnx-step (Crystall writes steps 1-6 there): if
+/// Crystall closes on the way, its next Play names the step.
+func crystallStep(_ step: String) {
+    guard CrystallNXEntry.insideCrystall else { return }
+    print("[Switch] Step: \(step)")
+    let path = URL.nxDataDirectory.appendingPathComponent(".crystallnx-step").path
+    let fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0o644)
+    guard fd >= 0 else { return }
+    _ = step.withCString { write(fd, $0, strlen($0)) }
+    fsync(fd)
+    close(fd)
 }
 
 // MARK: - The view controller Crystall presents
@@ -423,16 +439,23 @@ private struct CrystallSwitchScreen: View {
     // MARK: Actions
 
     private func prepare() {
+        crystallStep("7 loading the settings")
         ryujinxController.loadConfig()
+        crystallStep("8 setting up JIT memory")
         _ = ryujinxController.attemptToMapDualMapping()
+        crystallStep("9 looking for the games")
         ryujinxController.loadGames()
+        crystallStep("10 checking the keys")
         checkKeys()
         if !Self.preparedOnce {
             Self.preparedOnce = true
+            crystallStep("11 setting up controllers")
             controllerManager.initAll()
+            crystallStep("12 setting up the video")
             MetalViewRepresentable.createView()
             AlertHandlers.register()
         }
+        crystallStep("ok")
     }
 
     private func checkKeys() {
