@@ -52,7 +52,7 @@ namespace Ryujinx.Memory
             }
 
 
-            nint ptr = prot == MmapProts.PROT_NONE && !forJit && !shared ? CrystallReserve.TryTake(size) : nint.Zero;
+            nint ptr = !forJit && !shared ? CrystallReserve.TryTake(size, (int)prot) : nint.Zero;
 
             if (ptr == nint.Zero)
             {
@@ -203,6 +203,11 @@ namespace Ryujinx.Memory
         {
             if (_allocations.TryRemove(address, out ulong size))
             {
+                if (CrystallReserve.TryGiveBack(address))
+                {
+                    return true;
+                }
+
                 return munmap(address, size) == 0;
             }
 

@@ -69,6 +69,16 @@ class AppEnvironment {
         
         let fourGB = 4 * 1024 * 1024 * 1024
 
+        // Crystall reserves the room for the guest RAM and page table at launch (CRYSTALLNX_RESERVE,
+        // "address:size" in hex), so 4 GB can't be found free any more: that room counts. Not cached:
+        // Crystall takes it back when Minecraft Java starts.
+        if let value = getenv("CRYSTALLNX_RESERVE").map({ String(cString: $0) }) {
+            let parts = value.split(separator: ":")
+            if parts.count == 2, let size = UInt64(parts[1], radix: 16), size >= UInt64(fourGB) {
+                return false
+            }
+        }
+
         let addr = mmap(nil, fourGB, PROT_NONE, MAP_PRIVATE | MAP_ANON, -1, 0)
         
         _requiresVirtualAddressing = addr == MAP_FAILED
