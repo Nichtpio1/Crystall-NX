@@ -280,7 +280,7 @@ private struct CrystallNXRoot: View {
                 .alert(isPresented: .constant(ryujinxController.isRunning.hasCrashed())) {
                     Alert(title: Text("The game stopped"),
                           message: Text(result == "Code: -2"
-                            ? "Crystall ran out of memory address space while loading the game. In Crystall, open Settings > More RAM and run it again: it now also turns on Extended Virtual Addressing. Then refresh Crystall in SideStore and play again."
+                            ? "Crystall ran out of memory address space while loading the game. Close Crystall completely (swipe it away in the app switcher), open it again and start the Switch game before playing Minecraft Java."
                             : "Crystall NX stopped with \(result)."),
                           dismissButton: .cancel(Text("OK")) { ryujinxController.isRunning = .stopped })
                 }

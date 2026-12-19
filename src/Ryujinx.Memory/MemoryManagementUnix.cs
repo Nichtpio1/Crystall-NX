@@ -52,7 +52,12 @@ namespace Ryujinx.Memory
             }
 
 
-            nint ptr = Mmap(nint.Zero, size, prot, flags, -1, 0);
+            nint ptr = prot == MmapProts.PROT_NONE && !forJit && !shared ? CrystallReserve.TryTake(size) : nint.Zero;
+
+            if (ptr == nint.Zero)
+            {
+                ptr = Mmap(nint.Zero, size, prot, flags, -1, 0);
+            }
 
             if (ptr == MAP_FAILED)
             {
