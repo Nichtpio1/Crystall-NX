@@ -238,6 +238,8 @@ namespace Ryujinx.Cpu
         private readonly ulong _blockAlignment;
         private readonly MemoryAllocationFlags _allocationFlags;
 
+        private const ulong MinimumFallbackBlockSize = 64UL * 1024 * 1024;
+
         /// <summary>
         /// Whether blocks from this allocator actually own the memory behind them, and so can hand it back when a range inside them falls out of use.
         /// </summary>
@@ -277,8 +279,24 @@ namespace Ryujinx.Cpu
             }
 
             ulong blockAlignedSize = BitUtils.AlignUp(size, _blockAlignment);
+            MemoryBlock memory;
 
-            MemoryBlock memory = new(blockAlignedSize, _allocationFlags);
+            while (true)
+            {
+                try
+                {
+                    memory = new(blockAlignedSize, _allocationFlags);
+                    break;
+                }
+                catch (SystemException) when (blockAlignedSize / 2 >= Math.Max(size, MinimumFallbackBlockSize))
+                {
+                    // Without Extended Virtual Addressing (Crystall NX inside Crystall) the host address space
+                    // may have no gap as large as a whole block (4 GB for the guest memory views): use smaller
+                    // blocks, which only have to hold the allocation itself.
+                    blockAlignedSize = BitUtils.AlignUp(blockAlignedSize / 2, MemoryBlock.GetPageSize());
+                }
+            }
+
             T newBlock = createBlock(memory, blockAlignedSize);
 
             InsertBlock(newBlock);
