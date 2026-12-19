@@ -1097,13 +1097,26 @@ namespace Ryujinx.HLE.FileSystem
 
                         if (nca.Header.TitleId == SystemVersionTitleId && nca.Header.ContentType == NcaContentType.Data)
                         {
-                            IFileSystem romfs = nca.OpenFileSystem(NcaSectionType.Data, IntegrityCheckLevel.ErrorOnInvalid);
-
-                            using UniqueRef<IFile> systemVersionFile = new();
-
-                            if (romfs.OpenFile(ref systemVersionFile.Ref, "/file".ToU8Span(), OpenMode.Read).IsSuccess())
+                            // Crystall NX: inside Crystall the hash check can fail on a good firmware (the SHA-256
+                            // self-test turns the game checks off for the same reason) and the firmware then looked
+                            // missing. This only reads the version number: read it again without the check.
+                            foreach (IntegrityCheckLevel level in new[] { IntegrityCheckLevel.ErrorOnInvalid, IntegrityCheckLevel.None })
                             {
-                                return new SystemVersion(systemVersionFile.Get.AsStream());
+                                try
+                                {
+                                    IFileSystem romfs = nca.OpenFileSystem(NcaSectionType.Data, level);
+
+                                    using UniqueRef<IFile> systemVersionFile = new();
+
+                                    if (romfs.OpenFile(ref systemVersionFile.Ref, "/file".ToU8Span(), OpenMode.Read).IsSuccess())
+                                    {
+                                        return new SystemVersion(systemVersionFile.Get.AsStream());
+                                    }
+                                }
+                                catch (Exception) when (level == IntegrityCheckLevel.ErrorOnInvalid)
+                                {
+                                    // Try without the check
+                                }
                             }
                         }
                     }

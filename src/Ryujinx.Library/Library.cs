@@ -252,10 +252,9 @@ namespace Ryujinx.Library
                 }
                 try
                 {
-                    lock (ContentManager.SkippedContent) ContentManager.SkippedContent.Clear();
                     if (_contentManager.GetCurrentFirmwareVersion() == null)
                     {
-                        return Marshal.StringToHGlobalAnsi(count + " files were installed, but the firmware version was not found. " + FirmwareDiagnosis(registered));
+                        return Marshal.StringToHGlobalAnsi(count + " files were installed, but none of them holds the firmware version (SystemVersion, 0100000000000809). Is the whole firmware there?");
                     }
                 }
                 catch (Exception readError)
@@ -273,57 +272,6 @@ namespace Ryujinx.Library
             }
 
             return nint.Zero;
-        }
-
-        // Crystall NX: why the installed firmware shows no version (named in the import error)
-        private static string FirmwareDiagnosis(string registered)
-        {
-            var text = new System.Text.StringBuilder();
-            lock (ContentManager.SkippedContent)
-            {
-                text.Append("Unreadable: " + ContentManager.SkippedContent.Count);
-                if (ContentManager.SkippedContent.Count > 0)
-                {
-                    string first = ContentManager.SkippedContent[0];
-                    int slash = first.LastIndexOf("/registered/", StringComparison.Ordinal);
-                    text.Append(" (first: " + (slash >= 0 ? first[(slash + 12)..] : first) + ")");
-                }
-            }
-            try
-            {
-                int opened = 0, data = 0;
-                bool found = false;
-                foreach (string dir in System.IO.Directory.EnumerateDirectories(registered))
-                {
-                    string[] parts = System.IO.Directory.GetFiles(dir);
-                    if (parts.Length == 0) continue;
-                    using var stream = System.IO.File.OpenRead(parts[0]);
-                    Nca nca;
-                    try { nca = new Nca(_virtualFileSystem.KeySet, stream.AsStorage()); opened++; }
-                    catch { continue; }
-                    if (nca.Header.ContentType == NcaContentType.Data) data++;
-                    if (nca.Header.TitleId != 0x0100000000000809) continue;
-                    found = true;
-                    text.Append(". SystemVersion: " + System.IO.Path.GetFileName(dir) + ", " + nca.Header.ContentType);
-                    try
-                    {
-                        IFileSystem romfs = nca.OpenFileSystem(NcaSectionType.Data, IntegrityCheckLevel.ErrorOnInvalid);
-                        using var file = new UniqueRef<IFile>();
-                        var result = romfs.OpenFile(ref file.Ref, "/file".ToU8Span(), OpenMode.Read);
-                        text.Append(result.IsSuccess() ? ", readable" : ", /file: " + result.ToStringWithName());
-                    }
-                    catch (Exception e)
-                    {
-                        text.Append(", " + e.GetType().Name + ": " + e.Message);
-                    }
-                }
-                text.Append(". Opened " + opened + ", data " + data + (found ? "" : ", no SystemVersion file"));
-            }
-            catch (Exception e)
-            {
-                text.Append(". Check failed: " + e.GetType().Name + ": " + e.Message);
-            }
-            return text.ToString();
         }
 
         [UnmanagedCallersOnly(EntryPoint = "get_save_data_path")]
