@@ -59,6 +59,18 @@ namespace Ryujinx.Common.Configuration
                     Logger.Warning?.Print(LogClass.Application, "Application data directory is a symlink. This may be unintended.");
                 }
 
+                // Crystall NX: inside Crystall the data folder is Documents/Switch (CRYSTALLNX_DATA). It used to be
+                // ignored here, so the keys (put in Documents/Switch/system) were never found and an imported firmware
+                // could not be read. Use it, and move what earlier builds put in Crystall's own Documents.
+                if (!string.IsNullOrEmpty(baseDirPath) && Directory.Exists(baseDirPath) &&
+                    Path.GetFullPath(baseDirPath).TrimEnd('/') != BaseDirPath.TrimEnd('/'))
+                {
+                    string documents = BaseDirPath;
+                    BaseDirPath = Path.GetFullPath(baseDirPath);
+                    Mode = LaunchMode.Custom;
+                    MoveStrayFolders(documents, BaseDirPath);
+                }
+
                 SetupBasePaths();
                 return;
             }
@@ -247,6 +259,42 @@ namespace Ryujinx.Common.Configuration
             }
 
             return logDir;
+        }
+
+        private static void MoveStrayFolders(string from, string to)
+        {
+            foreach (string name in new[] { DefaultNandDir, DefaultSdcardDir })
+            {
+                try
+                {
+                    string source = Path.Combine(from, name);
+                    string target = Path.Combine(to, name);
+                    if (Directory.Exists(source) && !Directory.Exists(target))
+                    {
+                        Directory.Move(source, target);
+                    }
+                }
+                catch (Exception)
+                {
+                    // Left where it is
+                }
+            }
+
+            foreach (string name in new[] { GamesDir, ProfilesDir, KeysDir })
+            {
+                try
+                {
+                    string folder = Path.Combine(from, name);
+                    if (Directory.Exists(folder) && Directory.GetFileSystemEntries(folder).Length == 0)
+                    {
+                        Directory.Delete(folder);
+                    }
+                }
+                catch (Exception)
+                {
+                    // Left where it is
+                }
+            }
         }
 
         private static void SetupBasePaths()
