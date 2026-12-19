@@ -38,11 +38,12 @@ import UniformTypeIdentifiers
     @MainActor private static func startUp() {
         insideCrystall = true
         setenv("CRYSTALLNX_DATA", URL.nxDataDirectory.path, 1)
+        installCrashRecorder()
         crystallStep("5a starting SDL")
         SDL_SetMainReady()
         SDL_SetiOSEventPump(true)
         SDL_Init(SDL_INIT_EVENTS)
-        JIT26BreakpointHandler()
+        // (the crash recorder also steps over JIT requests no debugger answers, like JIT26BreakpointHandler)
         initEnvironmentVariables()
         crystallStep("5b starting the emulator core")
         Ryujinx.initialize()
@@ -80,16 +81,115 @@ import UniformTypeIdentifiers
 }
 
 /// Writes how far Crystall NX got to Documents/Switch/.crystallnx-step (Crystall writes steps 1-6 there): if
-/// Crystall closes on the way, its next Play names the step.
-func crystallStep(_ step: String) {
-    guard CrystallNXEntry.insideCrystall else { return }
-    print("[Switch] Step: \(step)")
-    let path = URL.nxDataDirectory.appendingPathComponent(".crystallnx-step").path
+/// Crystall closes on the way, its next Play names the step. A crash writes where it happened instead.
+nonisolated(unsafe) private var crystallStepPath: String?
+
+nonisolated func crystallStep(_ step: String) {
+    guard let path = crystallStepPath else { return }
     let fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0o644)
     guard fd >= 0 else { return }
     _ = step.withCString { write(fd, $0, strlen($0)) }
     fsync(fd)
     close(fd)
+}
+
+// MARK: - Crash recorder: which library and function Crystall NX crashed in
+
+nonisolated(unsafe) private let crystallPrevious = UnsafeMutablePointer<sigaction>.allocate(capacity: 32)
+nonisolated(unsafe) private var crystallException: String?
+nonisolated(unsafe) private var crystallRecorded = false
+
+nonisolated private func crystallSignalName(_ sig: Int32) -> String {
+    switch sig {
+    case SIGSEGV: return "SIGSEGV"
+    case SIGBUS: return "SIGBUS"
+    case SIGILL: return "SIGILL"
+    case SIGFPE: return "SIGFPE"
+    case SIGABRT: return "SIGABRT"
+    case SIGTRAP: return "SIGTRAP"
+    default: return "signal \(sig)"
+    }
+}
+
+nonisolated private func crystallWhere(_ address: UInt) -> String {
+    var info = Dl_info()
+    guard address != 0, dladdr(UnsafeRawPointer(bitPattern: address), &info) != 0 else {
+        return "0x" + String(address, radix: 16)
+    }
+    let image = info.dli_fname.map { (String(cString: $0) as NSString).lastPathComponent } ?? "?"
+    if let symbol = info.dli_sname {
+        let name = String(cString: symbol)
+        let offset = address &- UInt(bitPattern: info.dli_saddr)
+        return "\(image) \(name.prefix(90))+\(offset)"
+    }
+    return "\(image)+0x" + String(address &- UInt(bitPattern: info.dli_fbase), radix: 16)
+}
+
+nonisolated private func crystallCrashHandler(sig: Int32, info: UnsafeMutablePointer<siginfo_t>?, context: UnsafeMutableRawPointer?) {
+    if let context {
+        let uc = context.assumingMemoryBound(to: ucontext_t.self)
+        let state = uc.pointee.uc_mcontext.pointee.__ss
+        let pc = UInt(state.__pc)
+        // A JIT request (brk 0xf00d / 0x69) with no debugger to answer it: step over it with x0 = 0, as MeloNX's
+        // JIT26BreakpointHandler does. Any other brk (a Swift runtime trap) is a crash.
+        if sig == SIGTRAP, let instruction = UnsafePointer<UInt32>(bitPattern: pc)?.pointee,
+           instruction & 0xffe0_001f == 0xd420_0000 {
+            let immediate = (instruction >> 5) & 0xffff
+            if immediate == 0xf00d || immediate == 0x69 {
+                uc.pointee.uc_mcontext.pointee.__ss.__pc += 4
+                uc.pointee.uc_mcontext.pointee.__ss.__x.0 = 0
+                return
+            }
+        }
+        if !crystallRecorded {
+            crystallRecorded = true
+            var text = "crash: \(crystallSignalName(sig))"
+            if let crystallException { text += " (\(crystallException.prefix(200)))" }
+            if (sig == SIGSEGV || sig == SIGBUS), let info {
+                text += " address 0x" + String(UInt(bitPattern: info.pointee.si_addr), radix: 16)
+            }
+            text += " in \(crystallWhere(pc)) | called from \(crystallWhere(UInt(state.__lr)))"
+            var fp = UInt(state.__fp)
+            var frames = 0
+            while frames < 6, fp != 0, fp % 8 == 0, let frame = UnsafePointer<UInt>(bitPattern: fp) {
+                let returnAddress = frame[1]
+                if returnAddress == 0 { break }
+                text += " | \(crystallWhere(returnAddress))"
+                let next = frame[0]
+                if next <= fp { break }
+                fp = next
+                frames += 1
+            }
+            crystallStep(text)
+        }
+    }
+    // The handler before this one (or the default, which ends the app) takes it from here
+    let previous = crystallPrevious[Int(sig)]
+    if previous.sa_flags & SA_SIGINFO != 0, let handler = previous.__sigaction_u.__sa_sigaction {
+        handler(sig, info, context)
+        return
+    }
+    let raw = unsafeBitCast(previous.__sigaction_u.__sa_handler, to: Int.self)
+    if raw > 1, let handler = previous.__sigaction_u.__sa_handler {
+        handler(sig)
+        return
+    }
+    signal(sig, SIG_DFL)
+}
+
+/// Installed before the emulator core starts: .NET and Ryujinx put their own handlers on top and hand on what
+/// is not theirs.
+@MainActor private func installCrashRecorder() {
+    crystallStepPath = URL.nxDataDirectory.appendingPathComponent(".crystallnx-step").path
+    for sig in [SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT, SIGTRAP] {
+        var action = sigaction()
+        action.sa_flags = SA_SIGINFO
+        action.__sigaction_u.__sa_sigaction = crystallCrashHandler
+        sigaction(sig, &action, crystallPrevious.advanced(by: Int(sig)))
+    }
+    NSSetUncaughtExceptionHandler { exception in
+        crystallException = "\(exception.name.rawValue): \(exception.reason ?? "")"
+    }
 }
 
 // MARK: - The view controller Crystall presents
