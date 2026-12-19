@@ -86,6 +86,28 @@ namespace Ryujinx.Memory
                         _mmapPtr = (nint)BreakGetJITMappingPub(pByte, (nuint)Size);
                     }
                 }
+                else if (Environment.GetEnvironmentVariable("CRYSTALLNX_DATA") != null)
+                {
+                    // Inside Crystall: map the region here and have the debugger only prepare it, as Crystall
+                    // does for Java's code. A region the debugger allocates itself can't run code there (SIGBUS).
+                    nint own = Mmap(0, Size, MmapProts.PROT_READ | MmapProts.PROT_EXEC, MmapFlags.MAP_ANONYMOUS | MmapFlags.MAP_PRIVATE, -1, 0);
+                    if (own != MAP_FAILED)
+                    {
+                        unsafe
+                        {
+                            byte* prepared = BreakGetJITMappingPub((byte*)own, (nuint)Size);
+                            Logger.Info?.Print(LogClass.Cpu, $"Crystall NX: JIT region 0x{own:X} ({Size / (1024 * 1024)} MB) prepared: {(nint)prepared == own}");
+                            if ((nint)prepared == own)
+                            {
+                                _mmapPtr = own;
+                            }
+                            else
+                            {
+                                munmap(own, Size);
+                            }
+                        }
+                    }
+                }
                 else
                 {
                     _mmapPtr = BreakGetJITMapping((nuint)Size);
