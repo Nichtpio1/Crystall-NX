@@ -79,8 +79,19 @@ class AppEnvironment {
             }
         }
 
-        let addr = mmap(nil, fourGB, PROT_NONE, MAP_PRIVATE | MAP_ANON, -1, 0)
-        
+        var addr = mmap(nil, fourGB, PROT_NONE, MAP_PRIVATE | MAP_ANON, -1, 0)
+
+        // Crystall's room for the JIT memory below 64 GB (CRYSTALLNX_JIT_POOL) may be what splits the 4 GB:
+        // the game matters more, so give it back (the JIT memory is then mapped anywhere, as before)
+        if addr == MAP_FAILED, let value = getenv("CRYSTALLNX_JIT_POOL").map({ String(cString: $0) }) {
+            let parts = value.split(separator: ":")
+            if parts.count == 2, let start = UInt(parts[0], radix: 16), let size = Int(parts[1], radix: 16) {
+                unsetenv("CRYSTALLNX_JIT_POOL")
+                munmap(UnsafeMutableRawPointer(bitPattern: start), size)
+                addr = mmap(nil, fourGB, PROT_NONE, MAP_PRIVATE | MAP_ANON, -1, 0)
+            }
+        }
+
         _requiresVirtualAddressing = addr == MAP_FAILED
         
         return addr == MAP_FAILED ? true : munmap(addr, fourGB) != 0;

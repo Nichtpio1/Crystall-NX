@@ -81,6 +81,9 @@ namespace Ryujinx.Memory
         private static bool _poolRead;
         private static readonly object _poolLock = new();
 
+        [DllImport("libc", EntryPoint = "getenv")]
+        private static extern nint PoolGetEnv(string name);
+
         private static nint MapFromCrystallPool(ulong size)
         {
             lock (_poolLock)
@@ -88,7 +91,8 @@ namespace Ryujinx.Memory
                 if (!_poolRead)
                 {
                     _poolRead = true;
-                    string pool = Environment.GetEnvironmentVariable("CRYSTALLNX_JIT_POOL");
+                    // Through libc: Crystall NX may give the room back (unsetenv) before the first JIT region
+                    string pool = Marshal.PtrToStringUTF8(PoolGetEnv("CRYSTALLNX_JIT_POOL"));
                     string[] parts = pool?.Split(':');
                     if (parts?.Length == 2 &&
                         ulong.TryParse(parts[0], System.Globalization.NumberStyles.HexNumber, null, out ulong start) &&
