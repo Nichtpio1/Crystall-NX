@@ -75,8 +75,55 @@ namespace Ryujinx.Memory
         // StikDebug's prepare_memory_region only reaches addresses below this (9 hex digits)
         private const ulong DebuggerAddressLimit = 0x10_0000_0000UL;
 
+        // Crystall reserves room below 64 GB before it loads the engine (the .NET runtime and the emulator's
+        // own reservations take that space later): "address:size", PROT_NONE. Large JIT regions are carved from it.
+        private static ulong _poolNext, _poolEnd;
+        private static bool _poolRead;
+        private static readonly object _poolLock = new();
+
+        private static nint MapFromCrystallPool(ulong size)
+        {
+            lock (_poolLock)
+            {
+                if (!_poolRead)
+                {
+                    _poolRead = true;
+                    string pool = Environment.GetEnvironmentVariable("CRYSTALLNX_JIT_POOL");
+                    string[] parts = pool?.Split(':');
+                    if (parts?.Length == 2 &&
+                        ulong.TryParse(parts[0], System.Globalization.NumberStyles.HexNumber, null, out ulong start) &&
+                        ulong.TryParse(parts[1], System.Globalization.NumberStyles.HexNumber, null, out ulong length))
+                    {
+                        _poolNext = start;
+                        _poolEnd = start + length;
+                    }
+                }
+                ulong rounded = (size + 0x3FFFUL) & ~0x3FFFUL;
+                if (_poolNext == 0 || _poolNext + rounded > _poolEnd)
+                {
+                    return MAP_FAILED;
+                }
+                nint p = Mmap((nint)_poolNext, size, MmapProts.PROT_READ | MmapProts.PROT_EXEC, MmapFlags.MAP_ANONYMOUS | MmapFlags.MAP_PRIVATE | MmapFlags.MAP_FIXED, -1, 0);
+                if (p == MAP_FAILED || (ulong)p != _poolNext)
+                {
+                    return MAP_FAILED;
+                }
+                _poolNext += rounded;
+                return p;
+            }
+        }
+
         private static nint MapBelowDebuggerLimit(ulong size)
         {
+            if (size >= 0x100_0000UL)
+            {
+                nint pooled = MapFromCrystallPool(size);
+                if (pooled != MAP_FAILED)
+                {
+                    return pooled;
+                }
+            }
+
             // A hint makes mmap search upward from it; whatever lands too high is given back and the next
             // hint tried. With no room below the limit it maps anywhere, as before.
             for (ulong hint = 0x1_0000_0000UL; hint + size <= DebuggerAddressLimit; hint += 0x4000_0000UL)
